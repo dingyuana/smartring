@@ -268,7 +268,7 @@ FLASH 侧：
 
 ## 7. 下一章预告
 
-**任务 12 · ESP8266 + OneNET MQTT 上云**（课程终点）
+**任务 14 · ESP8266 + OneNET MQTT 上云**（课程终点；任务 13 为精准计步与算法）
 
 - USART2/USART3 驱动 ESP8266（AT 指令）
 - MQTT 连接 OneNET 平台，属性上报 + 命令下发
