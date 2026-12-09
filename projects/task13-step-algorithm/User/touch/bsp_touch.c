@@ -47,6 +47,14 @@ typedef struct
 static TouchCalFlash_t s_cal;
 static uint8_t         s_cal_valid = 0;
 
+/* 诊断变量：把触摸链路的每一级结果暴露给 GUI 显示，定位"点了没反应"卡在哪一级 */
+uint8_t  g_td_cal = 0;
+uint8_t  g_td_pen = 0;
+uint16_t g_td_adx = 0;
+uint16_t g_td_ady = 0;
+int      g_td_x   = 0;
+int      g_td_y   = 0;
+
 /* ===========================================================================
  *  FLASH 读写
  * ========================================================================= */
@@ -189,14 +197,55 @@ uint8_t Touch_GetPoint(int *px, int *py)
     }
     else
     {
-        /* 还没校准时给个粗略映射，只用于校准界面本身 */
-        x = Touch_MapAxis(adx, 300, 3900, 0, TOUCH_SCREEN_X - 1);
-        y = Touch_MapAxis(ady, 300, 3900, 0, TOUCH_SCREEN_Y - 1);
+        /* 未校准时的兜底映射：固化任务 11 的实测校准值（2026-12-09 14:55）。
+           task11 校准：逻辑(40,40)->AD(828,3282)、逻辑(200,280)->AD(3287,630)。
+           X 通道 AD 递增 828->3287、Y 通道 AD 递减 3282->630。
+           这里用与校准分支完全相同的公式，只是把 FLASH 系数换成固化常量——
+           这样 FLASH 被擦掉后映射结果与"加载了校准值"时一致，触摸照样准。
+           KEY1/KEY2 按键仍是备份通道。 */
+        x = Touch_MapAxis(adx, 828, 3287, TOUCH_CAL_LOG_X0, TOUCH_CAL_LOG_X1);
+        y = Touch_MapAxis(ady, 3282, 630, TOUCH_CAL_LOG_Y0, TOUCH_CAL_LOG_Y1);
     }
 
     *px = Touch_Clamp(x, 0, TOUCH_SCREEN_X - 1);
     *py = Touch_Clamp(y, 0, TOUCH_SCREEN_Y - 1);
     return 1;
+}
+
+/**
+  * @brief  诊断：读原始 AD 并按当前生效的映射算出坐标，刷新全局诊断变量
+  * @note   与 Touch_GetPoint 用完全相同的映射分支（校准值 or 默认端点），
+  *         这样屏幕上显示的坐标就是业务逻辑真正拿到的坐标，便于对照。
+  *         不要求按下：松开时也读，方便看 PENIRQ 电平和 AD 底噪。
+  */
+void Touch_DiagPoll(void)
+{
+    uint16_t adx, ady;
+    int      x, y;
+
+    g_td_cal = s_cal_valid;
+    g_td_pen = Touch_IsPressed();
+
+    /* 诊断用单次直读（不经滤波），按下/松开都采，看得到原始值 */
+    adx = XPT2046_ReadAdc_Single(XPT2046_CMD_READ_X);
+    ady = XPT2046_ReadAdc_Single(XPT2046_CMD_READ_Y);
+    g_td_adx = adx;
+    g_td_ady = ady;
+
+    if (s_cal_valid)
+    {
+        x = Touch_MapAxis(adx, s_cal.ax0, s_cal.ax1, TOUCH_CAL_LOG_X0, TOUCH_CAL_LOG_X1);
+        y = Touch_MapAxis(ady, s_cal.ay0, s_cal.ay1, TOUCH_CAL_LOG_Y0, TOUCH_CAL_LOG_Y1);
+    }
+    else
+    {
+        /* 与 Touch_GetPoint 的兜底分支保持一致（固化 task11 实测值） */
+        x = Touch_MapAxis(adx, 828, 3287, TOUCH_CAL_LOG_X0, TOUCH_CAL_LOG_X1);
+        y = Touch_MapAxis(ady, 3282, 630, TOUCH_CAL_LOG_Y0, TOUCH_CAL_LOG_Y1);
+    }
+
+    g_td_x = Touch_Clamp(x, 0, TOUCH_SCREEN_X - 1);
+    g_td_y = Touch_Clamp(y, 0, TOUCH_SCREEN_Y - 1);
 }
 
 /* ===========================================================================

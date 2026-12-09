@@ -6,6 +6,8 @@ Listing/
 *.uvopt
 *.uvprojx
 *.uvgui.*
+*.uvguix.*
+*.uvoptx
 *.uvproj.saved_uv4
 *.bak
 
@@ -42,6 +44,11 @@ JLinkSettings.ini
 
 # Batch files
 keilkill.bat
+
+# Offline verification binaries (step-sim)
+tools/step-sim/test_step
+tools/step-sim/test_step.exe
+tools/step-sim/diag_slow
 
 # Temporary files
 *.tmp

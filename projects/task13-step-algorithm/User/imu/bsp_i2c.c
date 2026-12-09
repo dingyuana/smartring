@@ -192,7 +192,7 @@ uint8_t BSP_I2C_CheckDevice(uint8_t addr)
     uint8_t ack;
 
     BSP_I2C_Start();
-    BSP_I2C_SendByte(addr | I2C_WR);
+    BSP_I2C_SendByte((addr << 1) | I2C_WR);   /* ★ 7 位地址必须左移 1 位，低位才是 R/W */
     ack = BSP_I2C_WaitAck();
     BSP_I2C_Stop();
 

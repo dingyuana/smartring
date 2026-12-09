@@ -2,7 +2,7 @@
 
 面向大学生的 STM32 标准库实训课，以一个「智能手环」为贯穿项目，从点亮一个蜂鸣器开始，逐章叠加 GPIO、中断、串口、精确定时、传感器、RTOS、GUI、触摸、运动感知，最终形成可穿戴设备的完整原型。
 
-- **硬件**：野火指南者开发板，主控 STM32F103VET6（512KB Flash / 64KB SRAM，HD 密度），板载 ILI9341 320×240 电阻触摸屏、RGB LED、蜂鸣器、按键、DHT11 插座、I2C 接口
+- **硬件**：野火指南者开发板，主控 STM32F103VET6（512KB Flash / 64KB SRAM，HD 密度），板载 ILI9341 电阻触摸屏（物理 320×240，本课程 emWin 按竖屏 240×320 驱动）、RGB LED、蜂鸣器、按键、DHT11 插座、I2C 接口
 - **软件**：Keil MDK-ARM v5（UV4）、STM32F10x 标准外设库、FreeRTOS v9.0.0、STemWin v5.22 OS 版
 - **规模**：13 章已建成（约 33 课时）+ 1 章规划中，12 个独立 Keil 工程，每章一份教案 + 一个可下载 hex
 
@@ -88,7 +88,7 @@ DATA=PE6，单总线 40bit 时序解析温湿度并经串口上报。已用 **Sy
 **课程分水岭**：从裸机 super-loop 转向 RTOS 调度器。移植 FreeRTOS v9.0.0（`heap_4.c`），建 5 个任务（LED / Beep / Key / Uart / DHT11）+ 3 个队列 + 1 个 printf 互斥量，讲清队列、互斥量、临界区、任务优先级。DHT11 的 us 时序第三次演进为 **DWT->CYCCNT**（SysTick 已被 RTOS 接管）。4 课时。三个必踩坑：SVC/PendSV 向量宏映射、`configUSE_MUTEXES=1`、ISR 调 FromISR API 的抢占优先级约束（PriorityGroup_4 + 抢占 6）。标准库零新增，新增的是 FreeRTOS 源码。
 
 ### 任务 10 · emWin 手环主界面
-FSMC Bank1 NORSRAM1 并口驱动 ILI9341（320×240 RGB565），接入 STemWin v5.22 **OS 版库** `STemWin522_CM3_OS_Keil.lib` + `GUI_X_FreeRTOS.c`，把手环数据从串口搬到屏幕上。内存账：FreeRTOS heap 36→20KB、`GUI_NUMBYTES` 32KB。新增 `stm32f10x_fsmc.c`。四个必踩坑：`xPortSysTickHandler` 未映射导致 CPU 焊死、`vTaskDelete()` 写在退出临界区之前、背光须在 `GUI_Init()` **之后**开、DHT11 判位用 `vTaskSuspendAll()` 保护。
+FSMC Bank1 NORSRAM1 并口驱动 ILI9341（竖屏 240×320 RGB565），接入 STemWin v5.22 **OS 版库** `STemWin522_CM3_OS_Keil.lib` + `GUI_X_FreeRTOS.c`，把手环数据从串口搬到屏幕上。内存账：FreeRTOS heap 36→20KB、`GUI_NUMBYTES` 32KB。新增 `stm32f10x_fsmc.c`。四个必踩坑：`xPortSysTickHandler` 未映射导致 CPU 焊死、`vTaskDelete()` 写在退出临界区之前、背光须在 `GUI_Init()` **之后**开、DHT11 判位用 `vTaskSuspendAll()` 保护。
 
 ### 任务 11 · 电阻触摸屏与两点校准
 XPT2046 模拟 SPI（PD13=CS / PE0=CLK / PE2=MOSI / PE3=MISO / PE4=INT）读 12bit AD 值，自写线性映射层做两点校准，画红十字引导点击，参数带 magic + 校验存入 FLASH 最后一页 `0x0807F800`，上电自动加载。主界面 / About 两页触摸热点切页，按键作备份输入。**两点校准仅在本章使用，任务 12 起上电跳过该流程**（全项目约定第 7 条）。**放弃 emWin 的 `GUI_TOUCH_*`**（量程宏编进预编译 `.lib`，改头文件无效，且会截断 12bit）。新增 `stm32f10x_flash.c`。
@@ -155,6 +155,6 @@ C:/Keil_v5/UV4/UV4.exe -j0 -b "D:/DY/stm32/smartband-training/projects/task12-im
 
 - 任务 1~13 已完成，全部通过 0 Error / 0 Warning 编译验证，hex 均已生成。
 - 任务 12 / 13 已按约定移除上电触摸校准流程，上电直接进主界面（2026-12-09 09:42 重编译，两工程 0E/0W）。
-- 任务 13 的计步参数 `STEP_MIN_AMP`(3000) / `STEP_HYST`(1200) / `STEP_MIN_PEAK`(800) / `STEP_MIN_INTERVAL`(30) / `STEP_WIN_LEN`(50) 需按实际佩戴实测标定，教案 STEP 3 给了标定方法与调整方向表。
+- 任务 13 的计步参数 `STEP_MIN_AMP`(3000) / `STEP_HYST`(600) / `STEP_MIN_PEAK`(600) / `STEP_MIN_INTERVAL`(30) / `STEP_WIN_LEN`(60) 需按实际佩戴实测标定，教案 STEP 3 给了标定方法与调整方向表。
 - I2C 底层**继续保留 GPIO 模拟方案**（评估结论：协议层已合规，换片上 I2C 外设收益不足以抵消 F103 BUSY 死锁风险与教案改写成本）。
 - 任务 14（ESP8266 + OneNET MQTT 上云）为下一个建设目标，评估尚未产出。

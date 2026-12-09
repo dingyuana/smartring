@@ -2,7 +2,7 @@
 
 > 课时：3 课时（135 min）——从「数据上报到串口」升级为「数据上屏 + 人机交互」
 > 工程：`projects/task10-emwin-smartband-ui/`
-> hex：`projects/task10-emwin-smartband-ui/Output/Task10_EmWinSmartBandUI.hex`（158750 B）
+> hex：`projects/task10-emwin-smartband-ui/Output/Task10_EmWinSmartBandUI.hex`（159687 B，BUILD `PORTRAIT 240x320`）
 > 前置：任务 9（FreeRTOS 多任务并行）、任务 8（DHT11）、任务 6（USART1）
 > 复用卡片：`kp-stm32-fsmc-lcd`（FSMC 映射 ILI9341）、`kp-stm32-gui-heap`（GUI_NUMBYTES）、`kp-stm32-gui-timer`（GUI 时基）
 > 素材来源：`D:/DY/stm32/例程/4-emwin例程/7.STM32-ISO-MINI_emWin_Basic`（STemWin v5.22 + ILI9341 驱动）
@@ -25,7 +25,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 屏幕 | ILI9341，320×240，RGB565，FSMC Bank1 NORSRAM1 并口（16 位） |
+| 屏幕 | ILI9341，物理 320×240，但 emWin 按**竖屏 240×320** 驱动（宽度宏 240 / 高度宏 320，`Orientation=GUI_MIRROR_Y\|GUI_MIRROR_X`），RGB565，FSMC Bank1 NORSRAM1 并口（16 位）。GUI 坐标系必须按 240×320 写，详见下方「方向不匹配」 |
 | GUI 库 | STemWin v5.22 **OS 版** `STemWin522_CM3_OS_Keil.lib` |
 | 任务数 | **6 个业务任务**（任务9 的 5 个 + GUI_Task）+ 启动任务 + Idle |
 | 通信 | 4 个队列（key/dht/beep/**gui**）+ 1 个互斥量 |
@@ -158,7 +158,7 @@ KEY1/KEY2 经 `g_key_queue` → `Key_Task` 转发 `g_gui_queue` → GUI_Task 里
 - [x] 库变化对比表已写（含 FWLB/CMSIS/USER/IncludePath 逐项）
 - [x] Keil UV4 编译 `0 Error(s), 0 Warning(s)`（build log 第 68 行）
 - [x] `.uvprojx` 勾了 `<CreateHexFile>1</CreateHexFile>`
-- [x] `Task10_EmWinSmartBandUI.hex` 已生成（158750 B），时间戳 14:03:40 晚于编译
+- [x] `Task10_EmWinSmartBandUI.hex` 已生成（159687 B），BUILD 标记 `PORTRAIT 240x320`，时间戳 10:30:13 晚于编译
 - [x] SRAM 实测 54.78KB < 64KB
 - [ ] **烧录由老丁手动完成**（不主动烧录，职责止于 hex 正确）
 

@@ -47,6 +47,14 @@ typedef struct
 static TouchCalFlash_t s_cal;
 static uint8_t         s_cal_valid = 0;
 
+/* 诊断变量：把触摸链路每一级结果暴露给 GUI，定位"点了没反应"卡在哪一级 */
+uint8_t  g_td_cal = 0;
+uint8_t  g_td_pen = 0;
+uint16_t g_td_adx = 0;
+uint16_t g_td_ady = 0;
+int      g_td_x   = 0;
+int      g_td_y   = 0;
+
 /* ===========================================================================
  *  FLASH 读写
  * ========================================================================= */
@@ -148,6 +156,17 @@ static int Touch_Clamp(int v, int lo, int hi)
     return v;
 }
 
+/**
+  * @brief  电阻屏 AD 有效量程判断
+  * @note   正常按压时两通道 AD 落在 300~3900。0 = 松手/采样失败，
+  *         4095 = 满量程浮空。校准点只要有一个越界就必须拒绝写 FLASH，
+  *         否则整条映射曲线被假值带歪，表现就是"校准成功但按钮按不动"。
+  */
+static uint8_t Touch_AdValid(int ad)
+{
+    return (ad >= 300 && ad <= 3900) ? 1 : 0;
+}
+
 /* ===========================================================================
  *  对外接口
  * ========================================================================= */
@@ -200,6 +219,75 @@ uint8_t Touch_GetPoint(int *px, int *py)
 }
 
 /* ===========================================================================
+ *  触摸诊断（排障）
+ * ========================================================================= */
+
+/**
+  * @brief  读原始 AD 并按当前生效映射算出坐标，刷新诊断变量
+  * @note   与 Touch_GetPoint 用完全相同的映射分支，屏幕上显示的坐标就是
+  *         业务逻辑真正拿到的值。不要求按下：松开时也读，看得到 PENIRQ 电平和 AD 底噪。
+  */
+void Touch_DiagPoll(void)
+{
+    uint16_t adx, ady;
+    int      x, y;
+
+    g_td_cal = s_cal_valid;
+    g_td_pen = Touch_IsPressed();
+
+    /* 单次直读（不经滤波），按下/松开都采，看得到原始值 */
+    adx = XPT2046_ReadAdc_Single(XPT2046_CMD_READ_X);
+    ady = XPT2046_ReadAdc_Single(XPT2046_CMD_READ_Y);
+    g_td_adx = adx;
+    g_td_ady = ady;
+
+    if (s_cal_valid)
+    {
+        x = Touch_MapAxis(adx, s_cal.ax0, s_cal.ax1, TOUCH_CAL_LOG_X0, TOUCH_CAL_LOG_X1);
+        y = Touch_MapAxis(ady, s_cal.ay0, s_cal.ay1, TOUCH_CAL_LOG_Y0, TOUCH_CAL_LOG_Y1);
+    }
+    else
+    {
+        x = Touch_MapAxis(adx, 300, 3900, 0, TOUCH_SCREEN_X - 1);
+        y = Touch_MapAxis(ady, 300, 3900, 0, TOUCH_SCREEN_Y - 1);
+    }
+
+    g_td_x = Touch_Clamp(x, 0, TOUCH_SCREEN_X - 1);
+    g_td_y = Touch_Clamp(y, 0, TOUCH_SCREEN_Y - 1);
+}
+
+/**
+  * @brief  把诊断数据画到屏幕 (x0,y0) 起的三行
+  * @note   PEN=PENIRQ 电平（按下应为1）；CAL=是否用 FLASH 校准值；
+  *         ADX/ADY=原始 12bit；X/Y=映射后的屏幕坐标；按下时画红十字跟随。
+  */
+void Touch_DrawDiag(int x0, int y0)
+{
+    char buf[48];
+
+    GUI_SetFont(&GUI_Font8x16);
+    GUI_SetColor(GUI_MAGENTA);
+    GUI_DispStringAt("[TOUCH DIAG]", x0, y0);
+
+    snprintf(buf, sizeof(buf), "PEN:%d CAL:%d X:%3d Y:%3d",
+             (int)g_td_pen, (int)g_td_cal, g_td_x, g_td_y);
+    GUI_SetColor(g_td_pen ? GUI_GREEN : GUI_GRAY);
+    GUI_DispStringAt(buf, x0, y0 + 20);
+
+    snprintf(buf, sizeof(buf), "ADX:%4d ADY:%4d", (int)g_td_adx, (int)g_td_ady);
+    GUI_SetColor(GUI_YELLOW);
+    GUI_DispStringAt(buf, x0, y0 + 40);
+
+    if (g_td_pen)
+    {
+        GUI_SetColor(GUI_RED);
+        GUI_DrawHLine(g_td_y, g_td_x - 6, g_td_x + 6);
+        GUI_DrawVLine(g_td_x, g_td_y - 6, g_td_y + 6);
+        GUI_DrawCircle(g_td_x, g_td_y, 4);
+    }
+}
+
+/* ===========================================================================
  *  两点校准
  * ========================================================================= */
 
@@ -228,30 +316,63 @@ static uint8_t Touch_SampleAt(int x, int y, int *adx, int *ady)
 {
     uint32_t t0;
     uint32_t sumx = 0, sumy = 0;
-    uint8_t  i;
+    uint8_t  attempt, valid, retry;
+    uint16_t sx, sy;
 
     Touch_DrawCross(x, y);
 
-    /* ① 等按下（最多 15 秒） */
+    /* ① 等按下（最多 15 秒）
+       诊断版：等待期间实时刷新触摸链路数据，按十字的同时能看到
+       PENIRQ 有没有变 1、原始 AD 有没有读数——卡在哪一级一眼可见。 */
     t0 = xTaskGetTickCount();
     while (!Touch_IsPressed())
     {
         if ((xTaskGetTickCount() - t0) > 15000)
             return 0;
-        GUI_Delay(10);
+        Touch_DiagPoll();
+        Touch_DrawDiag(4, 180);     /* 画在屏幕中部，避开两个校准十字 */
+        GUI_Delay(30);
     }
 
     GUI_Delay(50);              /* ② 手指稳定 */
 
-    /* ③ 连采 5 次取平均 */
-    for (i = 0; i < 5; i++)
+    /* ③ 连采有效样本取平均（第一道闸）。
+       XPT2046_ReadAdc_Fliter 在采样瞬间 PENIRQ 抖动/手指抬起时会返回 0，
+       旧代码把 0 一起累加，5 次全 0 时算出 point=(0,0) 这种假值。
+       现在：单次读到 0 就现场重采，重采仍为 0 丢弃该样本；
+       最多试 15 次，凑够 5 个有效样本才算成功，不足 3 个判失败。
+       失败返回 0，绝不再把假坐标交给校准流程。 */
+    valid = 0;
+    for (attempt = 0; attempt < 15 && valid < 5; attempt++)
     {
-        sumx += XPT2046_ReadAdc_Fliter(XPT2046_CMD_READ_X);
-        sumy += XPT2046_ReadAdc_Fliter(XPT2046_CMD_READ_Y);
+        sx = XPT2046_ReadAdc_Fliter(XPT2046_CMD_READ_X);
+        sy = XPT2046_ReadAdc_Fliter(XPT2046_CMD_READ_Y);
+
+        /* 0 值现场重采，最多补 2 次 */
+        for (retry = 0; (sx == 0 || sy == 0) && retry < 2; retry++)
+        {
+            GUI_Delay(10);
+            sx = XPT2046_ReadAdc_Fliter(XPT2046_CMD_READ_X);
+            sy = XPT2046_ReadAdc_Fliter(XPT2046_CMD_READ_Y);
+        }
+
+        if (sx == 0 || sy == 0)
+            continue;                       /* 重采仍为 0：丢弃本次样本 */
+
+        sumx += sx;
+        sumy += sy;
+        valid++;
         GUI_Delay(10);
     }
-    *adx = (int)(sumx / 5);
-    *ady = (int)(sumy / 5);
+
+    if (valid < 3)                          /* 有效样本太少，宁可判失败也不给假值 */
+    {
+        printf("[TOUCH] sample failed at (%d,%d): only %d/5 valid\r\n", x, y, valid);
+        return 0;
+    }
+
+    *adx = (int)(sumx / valid);
+    *ady = (int)(sumy / valid);
 
     /* ④ 等手指抬起，避免同一次按压被当成两个点 */
     t0 = xTaskGetTickCount();
@@ -284,6 +405,17 @@ void Touch_Calibrate(void)
     }
 
     printf("[TOUCH] point1 AD=(%d,%d)  point2 AD=(%d,%d)\r\n", ax0, ay0, ax1, ay1);
+
+    /* 【第二道闸】任一点的 X/Y AD 必须落在 300~3900。
+       松手/接触不良时读到 0 或 4095，两点差值照样可能够大，
+       旧代码会把它当有效值写进 FLASH，导致 about 按不动。
+       这里直接拒绝、不写 FLASH，提示用户重按。 */
+    if (!Touch_AdValid(ax0) || !Touch_AdValid(ay0) ||
+        !Touch_AdValid(ax1) || !Touch_AdValid(ay1))
+    {
+        printf("[TOUCH] calibration rejected: AD out of range (300~3900)\r\n");
+        return;
+    }
 
     /* 两个点靠太近说明采到的不是两个不同的位置，判为无效 */
     if ((ax1 - ax0) > -200 && (ax1 - ax0) < 200)

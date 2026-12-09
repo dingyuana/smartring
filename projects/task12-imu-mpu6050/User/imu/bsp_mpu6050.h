@@ -49,4 +49,9 @@ uint8_t MPU6050_ReadID(void);
 uint8_t MPU6050_Init(void);
 void    MPU6050_ReadAll(int16_t acc[3], int16_t gyro[3], int16_t *temp_raw);
 
+/* ---- ACKDIAG 诊断版：最近一次 burst 读的 ACK 状态（0=应答 1=无应答）----
+       imu_task 每秒打印，用来判断"读出全 0"是否伴随 I2C 无应答 */
+extern uint8_t  g_ack_last_aW, g_ack_last_aReg, g_ack_last_aR, g_ack_last_zero;
+extern uint32_t g_ack_event;
+
 #endif /* __BSP_MPU6050_H */

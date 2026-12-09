@@ -108,9 +108,9 @@ int main(void)
     BSP_Init();
 
     printf("\r\n==== Task13 step algorithm ====\r\n");
-    printf("BUILD: " __DATE__ " " __TIME__ " (WHO_AM_I diag)\r\n");
+    printf("BUILD: " __DATE__ " " __TIME__ " (CALSHARE 240x320)\r\n");
     printf("7 tasks: LED / Beep / Key / Uart / DHT11 / GUI / IMU\r\n");
-    printf("LCD: ILI9341 320x240 via FSMC, STemWin v5.22 OS lib\r\n");
+    printf("LCD: ILI9341 240x320 via FSMC, STemWin v5.22 OS lib\r\n");
     printf("IMU: MPU6050 on PB6(SCL)/PB7(SDA), 100Hz + step count\r\n");
 
     /* 建启动任务：它在临界区里创建其余 6 个任务，然后自删 */

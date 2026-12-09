@@ -15,14 +15,14 @@
 #include "stm32f10x.h"
 
 /* 屏幕分辨率（与 LCDConf 保持一致） */
-#define TOUCH_SCREEN_X      320
-#define TOUCH_SCREEN_Y      240
+#define TOUCH_SCREEN_X      240
+#define TOUCH_SCREEN_Y      320
 
 /* 两点校准选用的逻辑坐标（离边远一点，手指好按，也不容易被边框挡住） */
 #define TOUCH_CAL_LOG_X0    40
 #define TOUCH_CAL_LOG_Y0    40
-#define TOUCH_CAL_LOG_X1    280
-#define TOUCH_CAL_LOG_Y1    200
+#define TOUCH_CAL_LOG_X1    200
+#define TOUCH_CAL_LOG_Y1    280
 
 /** 初始化触摸（配置 GPIO，不校准） */
 void    Touch_Init(void);

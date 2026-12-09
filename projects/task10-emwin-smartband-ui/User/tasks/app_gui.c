@@ -83,7 +83,7 @@ static void GUI_DrawAboutPage(void)
 
     GUI_SetFont(&GUI_Font8x16);
     GUI_DispStringAt("STemWin v5.22", 10, 50);
-    GUI_DispStringAt("ILI9341 320x240", 10, 80);
+    GUI_DispStringAt("ILI9341 240x320", 10, 80);
     GUI_DispStringAt("FreeRTOS v9.0.0", 10, 110);
     GUI_DispStringAt("6 tasks running", 10, 140);
     GUI_DispStringAt("KEY1/KEY2: back", 10, 200);

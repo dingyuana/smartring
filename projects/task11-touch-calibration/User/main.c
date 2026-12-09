@@ -108,9 +108,10 @@ int main(void)
 
     BSP_Init();
 
+    printf("BUILD: " __DATE__ " " __TIME__ " (CALGUARD 240x320)\r\n");
     printf("\r\n==== Task11 touch calibration ====\r\n");
     printf("6 tasks: LED / Beep / Key / Uart / DHT11 / GUI\r\n");
-    printf("LCD: ILI9341 320x240 via FSMC, STemWin v5.22 OS lib\r\n");
+    printf("LCD: ILI9341 240x320 via FSMC, STemWin v5.22 OS lib\r\n");
     printf("Touch: XPT2046, first boot runs 2-point calibration\r\n");
 
     /* 建启动任务：它在临界区里创建其余 5 个任务，然后自删 */

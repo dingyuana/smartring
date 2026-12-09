@@ -32,16 +32,16 @@ static uint8_t  s_err  = 0;          /* 最近一次 DHT11 错误码，0=正常 
 static uint32_t s_tick_start = 0;    /* 运行起点 tick */
 static uint8_t  s_touch_down = 0;    /* 上一次触摸是否按下（做边沿检测） */
 
-/* 两个按钮的热点矩形 */
-#define BTN_MAIN_X0   190
-#define BTN_MAIN_Y0   185
-#define BTN_MAIN_X1   310
-#define BTN_MAIN_Y1   225
+/* 两个按钮的热点矩形（竖屏 240x320：底部左右并排，x 全压进 240） */
+#define BTN_MAIN_X0   128
+#define BTN_MAIN_Y0   270
+#define BTN_MAIN_X1   230
+#define BTN_MAIN_Y1   307
 
 #define BTN_BACK_X0    10
-#define BTN_BACK_Y0   185
-#define BTN_BACK_X1   130
-#define BTN_BACK_Y1   225
+#define BTN_BACK_Y0   270
+#define BTN_BACK_X1   112
+#define BTN_BACK_Y1   307
 
 /** 画一个"按钮"：填充矩形 + 边框 + 居中文字 */
 static void GUI_DrawButton(int x0, int y0, int x1, int y1, const char *text)
@@ -109,7 +109,7 @@ static void GUI_DrawAboutPage(void)
 
     GUI_SetFont(&GUI_Font8x16);
     GUI_DispStringAt("STemWin v5.22", 10, 50);
-    GUI_DispStringAt("ILI9341 320x240", 10, 80);
+    GUI_DispStringAt("ILI9341 240x320", 10, 80);
     GUI_DispStringAt("XPT2046 touch", 10, 110);
     GUI_DispStringAt("FreeRTOS v9.0.0", 10, 140);
 
@@ -177,8 +177,8 @@ void GUI_Task(void *pvParameters)
         GUI_Clear();
         GUI_SetColor(GUI_WHITE);
         GUI_SetFont(&GUI_Font16_ASCII);
-        GUI_DispStringHCenterAt("No touch calibration", 160, 80);
-        GUI_DispStringHCenterAt("Touch 2 crosses to calibrate", 160, 105);
+        GUI_DispStringHCenterAt("No touch calibration", 120, 80);
+        GUI_DispStringHCenterAt("Touch 2 crosses to calibrate", 120, 105);
         GUI_Delay(1500);
 
         Touch_Calibrate();      /* 完成后自动写 FLASH */
@@ -188,8 +188,8 @@ void GUI_Task(void *pvParameters)
             GUI_SetBkColor(GUI_BLACK);
             GUI_Clear();
             GUI_SetColor(GUI_RED);
-            GUI_DispStringHCenterAt("Calibration FAILED", 160, 100);
-            GUI_DispStringHCenterAt("KEY1/KEY2 still work", 160, 125);
+            GUI_DispStringHCenterAt("Calibration FAILED", 120, 100);
+            GUI_DispStringHCenterAt("KEY1/KEY2 still work", 120, 125);
             GUI_Delay(2000);
         }
     }
@@ -235,5 +235,9 @@ void GUI_Task(void *pvParameters)
             GUI_DrawMainPage(run_sec);
         else
             GUI_DrawAboutPage();
+
+        /* ⑦ 触摸诊断叠加层：刷新链路数据并画到屏幕上（两页都能看到） */
+        Touch_DiagPoll();
+        Touch_DrawDiag(4, 180);
     }
 }

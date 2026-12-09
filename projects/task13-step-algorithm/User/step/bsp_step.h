@@ -14,7 +14,7 @@
   *
   *          【采样率耦合 · 本章最重要的约束】
   *          所有「点数」参数都按 100Hz 标定：
-  *            STEP_WIN_LEN = 50      → 0.5s 动态阈值窗口
+  *            STEP_WIN_LEN = 60      → 0.6s 动态阈值窗口（慢走 0.75s/步也能覆盖一个完整步态）
   *            STEP_MIN_INTERVAL = 30 → 0.3s 最小步间隔（上限 200 步/分）
   *          改 imu_task.c 的 IMU_PERIOD_MS 时，这两个值必须同步改，
   *          否则窗口时长和步频上限都会漂，算法就不准了。
@@ -32,10 +32,10 @@
  * 可调参数：教案 3.2 给了「实测标定表 + 调整方向」，上课时按下表改宏即可
  * ------------------------------------------------------------------------- */
 #define STEP_SAMPLE_HZ      100    /* 采样率(Hz)，由 imu_task.c 的 IMU_PERIOD_MS 决定 */
-#define STEP_WIN_LEN         50    /* 滑窗点数：50 / 100Hz = 0.5s */
+#define STEP_WIN_LEN         60    /* 滑窗点数：60 / 100Hz = 0.6s（慢走 0.75s/步，覆盖一个完整步态） */
 #define STEP_MIN_AMP       3000    /* 窗口峰峰值下限(L1 码值)，低于此判静止、关闭计数 */
-#define STEP_HYST          1200    /* 迟滞带半宽：进入需 > thr+HYST，退出需 < thr-HYST */
-#define STEP_MIN_PEAK       800    /* 峰值高出阈值的最小幅度，滤掉小幅抖动 */
+#define STEP_HYST           600    /* 迟滞带半宽：进入需 > thr+HYST，退出需 < thr-HYST（WIN=60 下由 1200 调至 600，快走补回 1 步） */
+#define STEP_MIN_PEAK       600    /* 峰值高出阈值的最小幅度，滤掉小幅抖动（WIN=60 下由 800 调至 600，与 HYST=600 配合快走补回 1 步） */
 #define STEP_MIN_INTERVAL    30    /* 两次计步最小间隔(采样点)：30/100Hz = 0.3s */
 
 void     Step_Init(void);

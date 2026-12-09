@@ -23,7 +23,7 @@
 void MPU6050_WriteReg(uint8_t reg, uint8_t val)
 {
     BSP_I2C_Start();
-    BSP_I2C_SendByte(MPU6050_ADDR | I2C_WR);
+    BSP_I2C_SendByte((MPU6050_ADDR << 1) | I2C_WR);  /* 0x68<<1 = 0xD0 */
     BSP_I2C_WaitAck();
     BSP_I2C_SendByte(reg);
     BSP_I2C_WaitAck();
@@ -43,13 +43,13 @@ void MPU6050_ReadData(uint8_t reg, uint8_t *buf, uint16_t len)
     uint16_t i;
 
     BSP_I2C_Start();
-    BSP_I2C_SendByte(MPU6050_ADDR | I2C_WR);
+    BSP_I2C_SendByte((MPU6050_ADDR << 1) | I2C_WR);  /* 0x68<<1 = 0xD0 */
     BSP_I2C_WaitAck();
     BSP_I2C_SendByte(reg);
     BSP_I2C_WaitAck();
 
     BSP_I2C_Start();                        /* ★ 重复起始位，方向换成"读" */
-    BSP_I2C_SendByte(MPU6050_ADDR | I2C_RD);
+    BSP_I2C_SendByte((MPU6050_ADDR << 1) | I2C_RD);  /* 0x68<<1|1 = 0xD1 */
     BSP_I2C_WaitAck();
 
     for (i = 0; i < len; i++)

@@ -42,16 +42,18 @@ static int16_t  s_imu_temp   = 0;    /* 原始码值 */
 static uint8_t  s_imu_ok     = 0;    /* 0 = 没检测到 MPU6050 */
 static uint8_t  s_imu_seen   = 0;    /* 是否收到过 IMU 消息：区分"还没初始化完"和"初始化失败" */
 
-/* ---------- 两个"按钮"的热点矩形（左右各一，位置三页统一） ---------- */
+/* ---------- 两个"按钮"的热点矩形（竖屏 240x320：底部左右并排，位置三页统一） ----------
+   ★ 屏的 emWin 逻辑分辨率是 240(宽) x 320(高)，横屏坐标 x=310 会被裁掉，
+     这正是之前"Motion >"只露出 "Mo" 的原因。按钮全部压进 x<240，放到底部。 */
 #define BTN_L_X0    10
-#define BTN_L_Y0   195
-#define BTN_L_X1   140
-#define BTN_L_Y1   232
+#define BTN_L_Y0   270
+#define BTN_L_X1   112
+#define BTN_L_Y1   307
 
-#define BTN_R_X0   180
-#define BTN_R_Y0   195
-#define BTN_R_X1   310
-#define BTN_R_Y1   232
+#define BTN_R_X0   128
+#define BTN_R_Y0   270
+#define BTN_R_X1   230
+#define BTN_R_Y1   307
 
 #define PAGE_MAIN    0
 #define PAGE_MOTION  1
@@ -214,7 +216,7 @@ static void GUI_DrawAboutPage(void)
 
     GUI_SetFont(&GUI_Font8x16);
     GUI_DispStringAt("STemWin v5.22", 10, 42);
-    GUI_DispStringAt("ILI9341 320x240 FSMC", 10, 68);
+    GUI_DispStringAt("ILI9341 240x320 FSMC", 10, 68);
     GUI_DispStringAt("XPT2046 touch", 10, 94);
     GUI_DispStringAt("MPU6050 I2C 100Hz", 10, 120);
     GUI_DispStringAt("FreeRTOS v9.0.0", 10, 146);
@@ -280,12 +282,15 @@ void GUI_Task(void *pvParameters)
        而 GUI_Init 会回调 ILI9341_Init() 再执行一次。写在前面会被重新关掉。 */
     LCD_BK_EN;
 
-    /* ② 本章起跳过触摸校准，上电直接进主界面（全项目约定：任务 11 之后不再做校准）。
-       任务 11 已经把「两点校准 + FLASH 持久化」讲完，后面是数据/算法章，
-       不该被"先按两个十字"挡住。bsp_touch.c 里的校准与 FLASH 读写函数
-       作为任务 11 的教学资产保留，但这里不再调用；Touch_GetPoint() 在
-       s_cal_valid=0 时走 300~3900 的粗略映射，触摸切页仍可用（精度不保证），
-       KEY1/KEY2 仍是备份通道。 */
+    /* ② 本章跳过交互式触摸校准（全项目约定：任务 11 之后不再弹十字），
+       但要读取 FLASH 里任务 11 已经存好的校准系数——只读、不弹十字、不做校准流程。
+       三者 FLASH 地址/校验一致，task11 存的校准值 task12 上电就能用，触摸才准。
+       FLASH 若被擦掉读不到，Touch_GetPoint() 会走 bsp_touch.c 里固化的
+       task11 实测端点兜底，映射结果一致。KEY1/KEY2 仍是备份通道。 */
+    if (Touch_LoadCal())
+        printf("[TOUCH] cal loaded from flash\r\n");
+    else
+        printf("[TOUCH] no cal in flash, use built-in endpoints\r\n");
 
     s_tick_start = xTaskGetTickCount();
 

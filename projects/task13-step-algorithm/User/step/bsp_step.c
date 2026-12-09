@@ -100,7 +100,7 @@ void Step_Init(void)
 /**
   * @brief  每采到一个点调用一次，返回最新累计步数
   * @param  acc 三轴加速度原始码值
-  * @note   ★ 判定必须逐点做，不能每窗做一次：0.5s 才判一次的话，
+  * @note   ★ 判定必须逐点做，不能每窗做一次：0.6s 才判一次的话，
   *         一个完整的脚步峰可能整段落在窗口边界被跳过。
   *         窗口只负责「算阈值」，状态机负责「判步」。
   */
@@ -177,7 +177,7 @@ int32_t  Step_GetThreshold(void)  { return s_threshold; }
 int32_t  Step_GetPeak(void)       { return s_peak; }
 
 /**
-  * @brief  步数清零（不重置窗口与阈值，避免重新走 0.5s 才恢复）
+  * @brief  步数清零（不重置窗口与阈值，避免重新走 0.6s 才恢复）
   */
 void Step_Reset(void)
 {

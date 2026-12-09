@@ -23,7 +23,7 @@
 void MPU6050_WriteReg(uint8_t reg, uint8_t val)
 {
     BSP_I2C_Start();
-    BSP_I2C_SendByte(MPU6050_ADDR | I2C_WR);
+    BSP_I2C_SendByte((MPU6050_ADDR << 1) | I2C_WR);  /* 0x68<<1 = 0xD0 */
     BSP_I2C_WaitAck();
     BSP_I2C_SendByte(reg);
     BSP_I2C_WaitAck();
@@ -38,27 +38,60 @@ void MPU6050_WriteReg(uint8_t reg, uint8_t val)
   *         START → 地址+W → 寄存器号 → **重复 START** → 地址+R → 连续读 n 字节 → STOP
   *         最后 1 字节回 NACK，告诉从设备"别再加了"。
   */
+/* ===== 诊断用（ACKDIAG 版）：只统计、只打印，不改变任何读写时序与数据 =====
+   aW  = 写设备地址 0xD0 后的 ACK（0=应答，1=无应答）
+   aReg= 写寄存器号后的 ACK
+   aR  = 读设备地址 0xD1 后的 ACK
+   zero= 本次读出的 len 字节是否全 0（MPU6050 失步的典型症状）*/
+uint8_t  g_ack_last_aW   = 0;   /* 最近一次 burst 读的三个 ACK，供 imu_task 每秒打印 */
+uint8_t  g_ack_last_aReg = 0;
+uint8_t  g_ack_last_aR   = 0;
+uint8_t  g_ack_last_zero = 0;
+uint32_t g_ack_event     = 0;   /* 累计异常次数 */
+
 void MPU6050_ReadData(uint8_t reg, uint8_t *buf, uint16_t len)
 {
     uint16_t i;
+    uint8_t  aW, aReg, aR;
+    uint8_t  all_zero = 1;
 
     BSP_I2C_Start();
-    BSP_I2C_SendByte(MPU6050_ADDR | I2C_WR);
-    BSP_I2C_WaitAck();
+    BSP_I2C_SendByte((MPU6050_ADDR << 1) | I2C_WR);  /* 0x68<<1 = 0xD0 */
+    aW   = BSP_I2C_WaitAck();   /* 诊断：接住返回值（原代码直接丢弃） */
     BSP_I2C_SendByte(reg);
-    BSP_I2C_WaitAck();
-
+    aReg = BSP_I2C_WaitAck();
     BSP_I2C_Start();                        /* ★ 重复起始位，方向换成"读" */
-    BSP_I2C_SendByte(MPU6050_ADDR | I2C_RD);
-    BSP_I2C_WaitAck();
+    BSP_I2C_SendByte((MPU6050_ADDR << 1) | I2C_RD);  /* 0x68<<1|1 = 0xD1 */
+    aR   = BSP_I2C_WaitAck();
 
     for (i = 0; i < len; i++)
     {
         /* 最后一个字节回 NACK，其余回 ACK */
         buf[i] = BSP_I2C_ReadByte((i == (len - 1)) ? 0 : 1);
+        if (buf[i] != 0)
+            all_zero = 0;
     }
 
     BSP_I2C_Stop();
+
+    /* 更新全局状态（imu_task 每秒打印一行，形成正常/异常对照） */
+    g_ack_last_aW   = aW;
+    g_ack_last_aReg = aReg;
+    g_ack_last_aR   = aR;
+    g_ack_last_zero = all_zero;
+
+    /* ★ printf 必须放在 STOP 之后——绝不能插进 I2C 位时序中间，
+       否则 printf 的耗时会把 SCL 拉长，反而制造出假故障。
+       只在异常时打印：任一 ACK=NACK 或读出全 0；正常时串口保持干净。 */
+    if ((aW | aReg | aR) != 0 || all_zero)
+    {
+        g_ack_event++;
+        /* 100Hz 采样，异常持续时会刷屏：前 30 次每次打，之后每 200 次打一次 */
+        if (g_ack_event <= 30 || (g_ack_event % 200) == 0)
+            printf("[ACKDIAG] #%lu aW=%d aReg=%d aR=%d zero=%d buf0=%02X len=%d\r\n",
+                   (unsigned long)g_ack_event, (int)aW, (int)aReg, (int)aR,
+                   (int)all_zero, (unsigned)buf[0], (int)len);
+    }
 }
 
 /**

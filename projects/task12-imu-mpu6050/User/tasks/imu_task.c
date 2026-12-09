@@ -35,6 +35,8 @@ void IMU_Task(void *pvParameters)
     uint16_t  n = 0;
     int32_t   t10;
     int       ti, tf;
+    uint16_t  zero_cnt = 0;       /* 连续全0计数（100Hz，20 次 = 200ms） */
+    uint32_t  recovery_cnt = 0;   /* 重新初始化（唤醒）次数 */
 
     (void)pvParameters;
 
@@ -78,6 +80,34 @@ void IMU_Task(void *pvParameters)
         /* ① 一次 burst 读出 14 字节：加速度 + 温度 + 陀螺仪 */
         MPU6050_ReadAll(acc, gyro, &temp_raw);
 
+        /* ★ 掉电复位自愈：MPU6050 若被供电瞬态打复位，会默认进 SLEEP，
+           I2C 仍应答但 14 字节全 0（ACK:0/0/0 zero:1，实测已证实）。
+           连续 20 次（200ms）全 0 就重新 Init 唤醒芯片。
+           ★ 不以假数据覆盖：读到的 0 照常打包送界面（见步骤②），
+             显示的始终是真实读数；Init 只是把睡着的芯片叫醒。 */
+        if (g_ack_last_zero)
+        {
+            if (zero_cnt < 20)
+                zero_cnt++;
+            if (zero_cnt >= 20)
+            {
+                uint8_t rst = MPU6050_Init();   /* 重写 PWR_MGMT_1=0 等 5 个寄存器 */
+                zero_cnt = 0;                   /* 无论成败都重新计时，失败下轮再试 */
+                if (xSemaphoreTake(g_printf_mutex, 100) == pdTRUE)
+                {
+                    printf("[IMU] recovery #%lu: re-init %s (WHO_AM_I=0x%02X)\r\n",
+                           (unsigned long)++recovery_cnt,
+                           (rst == MPU6050_OK) ? "OK" : "FAIL",
+                           (unsigned)MPU6050_ReadID());
+                    xSemaphoreGive(g_printf_mutex);
+                }
+            }
+        }
+        else
+        {
+            zero_cnt = 0;   /* 读到有效数据，清零连续计数 */
+        }
+
         /* ② 直接把 6 轴原始码值打包送界面 */
         msg.acc[0]  = acc[0];
         msg.acc[1]  = acc[1];
@@ -106,10 +136,13 @@ void IMU_Task(void *pvParameters)
 
             if (xSemaphoreTake(g_printf_mutex, 50) == pdTRUE)
             {
-                printf("IMU acc=(%6d,%6d,%6d) gyro=(%5d,%5d,%5d) t=%d.%dC\r\n",
+                printf("IMU acc=(%6d,%6d,%6d) gyro=(%5d,%5d,%5d) t=%d.%dC "
+                       "ACK:%d/%d/%d zero:%d evt:%lu\r\n",
                        (int)acc[0], (int)acc[1], (int)acc[2],
                        (int)gyro[0], (int)gyro[1], (int)gyro[2],
-                       ti, tf);
+                       ti, tf,
+                       (int)g_ack_last_aW, (int)g_ack_last_aReg, (int)g_ack_last_aR,
+                       (int)g_ack_last_zero, (unsigned long)g_ack_event);
                 xSemaphoreGive(g_printf_mutex);
             }
         }
